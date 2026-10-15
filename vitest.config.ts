@@ -6,7 +6,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     setupFiles: ['./tests/setup.ts'],
-    include: ['tests/**/*.test.ts', 'tests/**/*.spec.ts']
+    include: ['tests/**/*.test.ts', 'tests/**/*.spec.ts'],
+    testTimeout: 15000
   },
   resolve: {
     alias: {

@@ -23,7 +23,8 @@ import {
   EyeOff,
   Settings,
   Lock,
-  Archive
+  Archive,
+  Bot
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardHeader, CardTitle, CardContent } from '../../ui/card';
@@ -47,6 +48,7 @@ import { useAppStore } from '@renderer/stores/useAppStore';
 import { useTemplateStore } from '@renderer/stores/useTemplateStore';
 import { useThemeStore } from '@renderer/stores/useThemeStore';
 import { ProjectConfigDialog } from '../../dashboard/ProjectConfigDialog';
+import { AiContextDialog } from '../../dashboard/AiContextDialog';
 import { EnvManagerDialog } from '../../env/EnvManagerDialog';
 import { ProjectSnapshotDialog } from '../../dashboard/ProjectSnapshotDialog';
 import { cn } from '@renderer/lib/utils';
@@ -91,6 +93,7 @@ export const ModernBentoDashboard: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<ProjectType | 'all'>('all');
   const [configProject, setConfigProject] = useState<ProjectInfo | null>(null);
+  const [aiContextProject, setAiContextProject] = useState<ProjectInfo | null>(null);
   const [envProject, setEnvProject] = useState<ProjectInfo | null>(null);
   const [snapshotProject, setSnapshotProject] = useState<ProjectInfo | null>(null);
 
@@ -550,6 +553,15 @@ export const ModernBentoDashboard: React.FC = () => {
                             <DropdownMenuItem
                               onClick={(e) => {
                                 e.stopPropagation();
+                                setAiContextProject(project);
+                              }}
+                            >
+                              <Bot className="w-3.5 h-3.5 mr-2 text-indigo-400" />
+                              AI Context Guide
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setEnvProject(project);
                               }}
                             >
@@ -699,6 +711,13 @@ export const ModernBentoDashboard: React.FC = () => {
           project={configProject}
           open={Boolean(configProject)}
           onOpenChange={(open) => !open && setConfigProject(null)}
+        />
+      )}
+      {aiContextProject && (
+        <AiContextDialog
+          project={aiContextProject}
+          open={Boolean(aiContextProject)}
+          onOpenChange={(open) => !open && setAiContextProject(null)}
         />
       )}
       {envProject && (

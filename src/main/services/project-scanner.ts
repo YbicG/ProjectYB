@@ -218,7 +218,7 @@ class ProjectScanner {
     const content = `# ProjectYB AI Context & Repository Guide
 > Generated for AI Coding Assistants (Antigravity, Claude, ChatGPT, Cursor, Copilot)
 
-## 📌 Project Overview
+## Project Overview
 - **Project Name**: ${projectName}
 - **Root Directory**: \`${folderPath}\`
 - **Primary Type/Framework**: \`${projectType}\`
@@ -227,17 +227,17 @@ class ProjectScanner {
 
 ---
 
-## 🏗️ Architecture & Subprojects
+## Architecture & Subprojects
 ${subprojectsMarkdown}
 
 ---
 
-## ⚡ Available Commands & Scripts
+## Available Commands & Scripts
 ${scriptsMarkdown}
 
 ---
 
-## 📁 The \`.ybicg/\` Directory & ProjectYB Overrides
+## The \`.ybicg/\` Directory & ProjectYB Overrides
 
 This project uses the **\`.ybicg/\`** directory to configure ProjectYB desktop management and store AI pair-programming context.
 
@@ -276,7 +276,7 @@ You (or any AI assistant) can edit \`.ybicg/config.json\` to customize how this 
 
 ---
 
-## 🤖 Guidelines for AI Assistants
+## Guidelines for AI Assistants
 When making modifications in this repository:
 1. **Maintain Documentation**: Keep \`.ybicg/AI_CONTEXT.md\` and \`.ybicg/notes.md\` updated when adding major architecture changes or new npm/python scripts.
 2. **Preserve Configs**: If adding subprojects or custom dev workflows, update \`.ybicg/config.json\`.

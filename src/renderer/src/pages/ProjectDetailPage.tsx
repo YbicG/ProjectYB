@@ -25,7 +25,8 @@ import {
   FileText,
   Boxes,
   Shield,
-  Activity
+  Activity,
+  Bot
 } from 'lucide-react';
 
 import { useProjectStore } from '@renderer/stores/useProjectStore';
@@ -43,6 +44,7 @@ import { Button } from '../components/ui/button';
 import { ScrollArea } from '../components/ui/scroll-area';
 import { MarkdownNotesEditor } from '../components/notes/MarkdownNotesEditor';
 import { ProjectConfigDialog } from '../components/dashboard/ProjectConfigDialog';
+import { AiContextDialog } from '../components/dashboard/AiContextDialog';
 import { EnvManagerDialog } from '../components/env/EnvManagerDialog';
 import { EnvProfilerDialog } from '../components/env/EnvProfilerDialog';
 import { ProjectSnapshotDialog } from '../components/dashboard/ProjectSnapshotDialog';
@@ -71,6 +73,7 @@ export const ProjectDetailPage: React.FC = () => {
 
   // Dialogs
   const [configDialogOpen, setConfigDialogOpen] = useState(false);
+  const [aiContextDialogOpen, setAiContextDialogOpen] = useState(false);
   const [envDialogOpen, setEnvDialogOpen] = useState(false);
   const [envProfilerOpen, setEnvProfilerOpen] = useState(false);
   const [snapshotDialogOpen, setSnapshotDialogOpen] = useState(false);
@@ -361,6 +364,17 @@ export const ProjectDetailPage: React.FC = () => {
 
         {/* Action Toolbar */}
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAiContextDialogOpen(true)}
+            className="h-7 text-xs border-indigo-500/40 bg-indigo-950/20 text-indigo-300 hover:bg-indigo-900/40 gap-1.5 font-medium"
+            title="Generate AI context & pair-programming guide (.ybicg/AI_CONTEXT.md)"
+          >
+            <Bot className="w-3.5 h-3.5 text-indigo-400" />
+            <span>AI Context</span>
+          </Button>
+
           <Button
             variant="outline"
             size="sm"
@@ -903,6 +917,12 @@ export const ProjectDetailPage: React.FC = () => {
       <ProjectSnapshotDialog
         open={snapshotDialogOpen}
         onOpenChange={setSnapshotDialogOpen}
+        project={project}
+      />
+
+      <AiContextDialog
+        open={aiContextDialogOpen}
+        onOpenChange={setAiContextDialogOpen}
         project={project}
       />
 

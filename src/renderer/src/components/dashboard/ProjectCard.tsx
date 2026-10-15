@@ -16,7 +16,8 @@ import {
   BookOpen,
   Layers,
   Lock,
-  Star
+  Star,
+  Bot
 } from 'lucide-react'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../ui/card'
 import { Badge } from '../ui/badge'
@@ -31,6 +32,7 @@ import {
 } from '../ui/dropdown-menu'
 import { RunConfigDialog } from '../services/RunConfigDialog'
 import { ProjectConfigDialog } from './ProjectConfigDialog'
+import { AiContextDialog } from './AiContextDialog'
 import { EnvManagerDialog } from '../env/EnvManagerDialog'
 import { useRunConfigStore } from '@renderer/stores/useRunConfigStore'
 import { useServiceStore } from '@renderer/stores/useServiceStore'
@@ -59,6 +61,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project }) => {
 
   const [runConfigDialogOpen, setRunConfigDialogOpen] = useState(false)
   const [projectConfigDialogOpen, setProjectConfigDialogOpen] = useState(false)
+  const [aiContextDialogOpen, setAiContextDialogOpen] = useState(false)
   const [envDialogOpen, setEnvDialogOpen] = useState(false)
   const savedConfigs = useRunConfigStore((s) => s.configs).filter((c) => c.projectId === project.id)
 
@@ -339,6 +342,17 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project }) => {
               </DropdownMenuItem>
 
               <DropdownMenuItem
+                className="gap-2 cursor-pointer focus:bg-zinc-800 text-xs text-indigo-300"
+                onClick={() => setAiContextDialogOpen(true)}
+              >
+                <Bot className="w-3.5 h-3.5 text-indigo-400" />
+                <div>
+                  <div className="font-medium">AI Context Guide</div>
+                  <div className="text-[10px] text-zinc-500">.ybicg/AI_CONTEXT.md</div>
+                </div>
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
                 className="gap-2 cursor-pointer focus:bg-zinc-800 text-xs text-amber-300"
                 onClick={() => setEnvDialogOpen(true)}
               >
@@ -560,6 +574,12 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project }) => {
       <ProjectConfigDialog
         open={projectConfigDialogOpen}
         onOpenChange={setProjectConfigDialogOpen}
+        project={project}
+      />
+
+      <AiContextDialog
+        open={aiContextDialogOpen}
+        onOpenChange={setAiContextDialogOpen}
         project={project}
       />
 
