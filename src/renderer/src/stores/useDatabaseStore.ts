@@ -313,8 +313,9 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     try {
       const keys = await window.api.database.getRedisKeys(conn, pattern);
       set({ redisKeys: keys || [], selectedRedisKey: null, selectedRedisValue: null });
-    } catch {
-      set({ redisKeys: [] });
+    } catch (err: any) {
+      set({ redisKeys: [], selectedRedisKey: null, selectedRedisValue: null });
+      toast.error('Couldn’t read keys: ' + String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, ''));
     }
   },
 
@@ -326,10 +327,23 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     set({ selectedRedisKey: keyItem });
 
     try {
-      const res = await window.api.database.executeQuery(conn, 'GET ' + key);
-      if (res && res.rows && res.rows[0]) {
-        set({ selectedRedisValue: res.rows[0].response || '' });
+      const name = '"' + key.replace(/[\\"]/g, '\\$&') + '"';
+      // GET only works on strings. Long collections show their first 100 entries.
+      const commands: Record<string, string> = {
+        hash: 'HSCAN ' + name + ' 0 COUNT 100',
+        list: 'LRANGE ' + name + ' 0 99',
+        set: 'SSCAN ' + name + ' 0 COUNT 100',
+        zset: 'ZRANGE ' + name + ' 0 99 WITHSCORES',
+        stream: 'XRANGE ' + name + ' - + COUNT 100'
+      };
+      const res = await window.api.database.executeQuery(conn, commands[keyItem.type] ?? 'GET ' + name);
+      if (get().selectedRedisKey?.key !== key) return;
+      let value = res?.error ? 'Error: ' + res.error : String(res?.rows?.[0]?.response ?? '');
+      // The scan commands answer [cursor, entries]. Only the entries matter here.
+      if (!res?.error && (keyItem.type === 'hash' || keyItem.type === 'set')) {
+        value = JSON.stringify(JSON.parse(value)[1], null, 2);
       }
+      set({ selectedRedisValue: value });
     } catch {
       set({ selectedRedisValue: 'Error loading value' });
     }

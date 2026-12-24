@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
+import { useDatabaseStore } from '../src/renderer/src/stores/useDatabaseStore';
 import { DatabaseService, type DatabaseConnection, type DatabaseEngine } from '../src/main/services/database.service';
 
 /**
@@ -105,6 +106,13 @@ describe.skipIf(!TEST_MONGO_URL)('MongoDB', () => {
     expect(t.rowCount).toBe(2);
     expect(t.columns.find((x) => x.name === 'tags')).toEqual({ name: 'tags', type: 'array', nullable: true, isPrimary: false });
   });
+  it('opens a collection when it is clicked', async () => {
+    (window as any).api = { database: db };
+    useDatabaseStore.setState({ activeConnection: c });
+    const table = (await db.getSchema(c)).find((x) => x.name === 'pyb_people')!;
+    useDatabaseStore.getState().selectTable(table);
+    await expect.poll(() => useDatabaseStore.getState().queryResult?.rowCount).toBe(2);
+  });
   it('will not delete everything from an empty call', async () => {
     expect((await db.executeQuery(c, 'db.pyb_people.deleteMany()')).error).toMatch(/needs a filter/);
   });
@@ -123,5 +131,28 @@ describe.skipIf(!TEST_REDIS_URL)('Redis', () => {
     expect(keys.find((k) => k.key === 'pyb:hash')).toMatchObject({ type: 'hash', ttl: -1 });
     expect(keys.find((k) => k.key === 'pyb:text')!.ttl).toBeGreaterThan(400);
     expect((await db.executeQuery(c, 'GET pyb:hash')).error).toMatch(/WRONGTYPE/);
+  });
+  it('shows the value of every kind of key when it is clicked', async () => {
+    const odd = 'pyb:odd "key" \\ x';
+    await ok(c, 'DEL pyb:hash pyb:list pyb:set pyb:zset pyb:stream');
+    await ok(c, 'HSET pyb:hash a 1');
+    await ok(c, 'RPUSH pyb:list x y');
+    await ok(c, 'SADD pyb:set m');
+    await ok(c, 'ZADD pyb:zset 5 z');
+    await ok(c, 'XADD pyb:stream * f v');
+    await ok(c, 'SET "' + odd.replace(/[\\"]/g, '\\$&') + '" found');
+    (window as any).api = { database: db };
+    useDatabaseStore.setState({ activeConnection: c });
+    await useDatabaseStore.getState().loadRedisKeys('pyb:*');
+    const show = async (key: string) => {
+      await useDatabaseStore.getState().inspectRedisKey(key);
+      return useDatabaseStore.getState().selectedRedisValue!;
+    };
+    expect(JSON.parse(await show('pyb:hash'))).toEqual(['a', '1']);
+    expect(JSON.parse(await show('pyb:list'))).toEqual(['x', 'y']);
+    expect(JSON.parse(await show('pyb:set'))).toEqual(['m']);
+    expect(JSON.parse(await show('pyb:zset'))).toEqual(['z', '5']);
+    expect(await show('pyb:stream')).toContain('"f"');
+    expect(await show(odd)).toBe('found');
   });
 });
