@@ -143,7 +143,7 @@ ProjectYB includes an AI assistant that integrates seamlessly with your local de
 
 ## 6. Database Studio & Redis Key-Value Browser
 
-An interactive database querying workstation supporting multiple engines with zero external software required.
+An interactive database querying workstation for SQLite, PostgreSQL, MySQL/MariaDB, MongoDB and Redis.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -165,10 +165,12 @@ An interactive database querying workstation supporting multiple engines with ze
 
 ### Key Capabilities:
 * **Smart Connection Auto-Discovery**: Automatically discovers database connection strings from `.env` files across root and subfolders while masking sensitive passwords.
-* **Native 3-Tier SQLite Engine**: Embedded query execution using native Node `node:sqlite` DatabaseSync with transparent `sqlite3 -json` CLI fallback for 100% execution reliability.
+* **Live PostgreSQL, MySQL and MongoDB**: Queries, schemas and connection tests run against your server through its official or standard driver. If something fails, you see the server's own error.
+* **MongoDB Shell Queries**: Supports `find`, `findOne`, `aggregate`, `countDocuments`, `distinct`, inserts, updates, deletes and `show collections`. Queries are parsed, never run as JavaScript.
+* **SQLite Files**: Uses `node:sqlite` where the runtime has it, then the `sqlite3` command line tool, then Python. The current Electron version doesn't include `node:sqlite`, so one of the other two must be installed.
 * **Interactive Schema Tree**: Browse tables, views, columns, primary keys, and data types with 1-click **Inspect Rows** shortcuts.
 * **Advanced Data Grid**: Sortable, filterable data grid with row numbering, sticky headers, JSON object modal preview, and 1-click CSV/JSON export.
-* **Dedicated Redis RESP Studio**: Real RESP socket tokenizer with pattern matching (`user:*`, `cache:*`), key-type badges (`STRING`, `HASH`, `LIST`, `SET`), live TTL timers, and key value editing.
+* **Dedicated Redis RESP Studio**: Pattern matching (`user:*`, `cache:*`) using `SCAN`, so it doesn't block the server. Shows the first 100 matches with their real type and TTL, and runs any Redis command.
 
 ---
 
@@ -232,7 +234,7 @@ Securely manage sensitive environment variables and credentials across projects.
 ```
 
 ### Key Capabilities:
-* **Encrypted Centralized Store**: Secure storage for reusable credentials with category filtering (`AI`, `Database`, `Auth`, `Cloud`, `Payments`, `DevOps`) and environment tagging (`Dev`, `Staging`, `Prod`).
+* **Encrypted Centralized Store**: Reusable credentials sealed with AES-256-GCM. The key is random and locked by Windows DPAPI, the macOS Keychain or the Linux keyring. If the system has none of these, the vault refuses to save instead of storing plain text. Includes category filtering (`AI`, `Database`, `Auth`, `Cloud`, `Payments`, `DevOps`) and environment tagging (`Dev`, `Staging`, `Prod`).
 * **1-Click Bulk `.env` Sync**: Scans the active project's `.env` for empty or missing variables and populates them from matching vault keys.
 * **Auto-Suggest Chips**: When editing `.env` files, matching vault keys appear as 1-click autocomplete chips.
 * **Environment Profiler & Example Generator**: Compares `.env` against `.env.example`, flags missing keys and duplicate entries, and generates clean sanitized `.env.example` templates.

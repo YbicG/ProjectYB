@@ -141,7 +141,7 @@ When a `git pull` or `git merge` results in conflicts:
 
 ## 7. Workflow: Querying Databases & Browsing Redis Keys
 
-Query databases and explore schemas without installing external tools like DBeaver or TablePlus.
+Query databases and explore schemas without a separate tool like DBeaver or TablePlus. SQLite files need the `sqlite3` command line tool or Python installed.
 
 ### Steps:
 1. Navigate to **Database Studio** in the sidebar.
@@ -152,7 +152,13 @@ Query databases and explore schemas without installing external tools like DBeav
    * Click **Inspect Rows** to execute `SELECT * FROM <table> LIMIT 50;`.
    * Type custom SQL queries in the console and click **▶ Run Query**.
    * Export results to CSV or JSON with 1 click.
-4. **Redis**:
+4. **PostgreSQL and MySQL**:
+   * Pick a discovered connection, or add one like `postgresql://user:password@localhost:5432/dbname`.
+   * Browse the schema and run any SQL. Row counts marked `~` are the server's own estimate.
+5. **MongoDB**:
+   * Type queries like `db.users.find({ age: { $gt: 30 } }).limit(10)`, or `show collections`.
+   * The database is the one named at the end of the connection string.
+6. **Redis**:
    * Connect to a local Redis instance (e.g. `redis://localhost:6379`).
    * Browse keys by pattern (`user:*`, `cache:*`, `*`).
    * Inspect key TTL timers and inspect JSON or raw string values.

@@ -1,12 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as net from 'net';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
+import { drivers } from './db-drivers';
 
-const execAsync = promisify(exec);
+// execFile, not exec: a query or file name must never be read as a shell command.
+const run = promisify(execFile);
+const MAX_OUTPUT = { maxBuffer: 10 * 1024 * 1024, windowsHide: true };
 
 export type DatabaseEngine = 'sqlite' | 'postgres' | 'mysql' | 'redis' | 'mongodb';
 
@@ -47,8 +49,10 @@ export interface TableColumn {
 export interface TableSchema {
   name: string;
   type: 'table' | 'view' | 'collection';
+  schema?: string;
   columns: TableColumn[];
   rowCount?: number;
+  rowCountIsEstimate?: boolean;
 }
 
 export interface RedisKeyItem {
@@ -96,6 +100,12 @@ function isPlaceholder(val: string): boolean {
     lower === '""' ||
     lower === "''"
   );
+}
+
+/** Drivers can bury the reason, for example when "localhost" fails on both IPv4 and IPv6. */
+function describeError(err: any): string {
+  const inner = err?.errors?.[0] ?? err;
+  return inner?.sqlMessage || inner?.message || inner?.code || String(err);
 }
 
 const COMMON_SUBDIRS = ['', 'src', 'server', 'backend', 'api', 'app', 'prisma', 'data', 'db', 'config'];
@@ -278,34 +288,11 @@ export class DatabaseService {
       }
     }
 
-    if (conn.engine === 'redis') {
-      return this.pingRedis(conn);
-    }
-
     try {
-      let host = conn.host || 'localhost';
-      let port = conn.port || (conn.engine === 'postgres' ? 5432 : conn.engine === 'mysql' ? 3306 : 27017);
-
-      if (conn.connectionString) {
-        try {
-          const parsed = new URL(conn.connectionString);
-          host = parsed.hostname || host;
-          port = parseInt(parsed.port, 10) || port;
-        } catch {}
-      }
-
-      const isReachable = await this.pingTcpPort(host, port, 3000);
-      if (isReachable) {
-        return {
-          success: true,
-          message: 'Connected to ' + conn.engine.toUpperCase() + ' (' + host + ':' + port + ')',
-          pingMs: Date.now() - start
-        };
-      } else {
-        return { success: false, message: 'Port ' + port + ' on ' + host + ' is not reachable' };
-      }
+      const server = await drivers[conn.engine].ping(conn);
+      return { success: true, message: 'Connected to ' + server, pingMs: Date.now() - start };
     } catch (err: any) {
-      return { success: false, message: err.message };
+      return { success: false, message: describeError(err) };
     }
   }
 
@@ -316,76 +303,33 @@ export class DatabaseService {
       return this.executeSqliteQuery(conn, query, start);
     }
 
-    if (conn.engine === 'redis') {
-      return this.executeRedisCommand(conn, query, start);
+    try {
+      const result = await drivers[conn.engine].query(conn, query);
+      return { ...result, durationMs: Date.now() - start };
+    } catch (err: any) {
+      const error = describeError(err);
+      return { columns: ['error'], rows: [{ error }], rowCount: 0, durationMs: Date.now() - start, error };
     }
-
-    return {
-      columns: ['status', 'engine', 'query'],
-      rows: [
-        {
-          status: 'Simulated Execution',
-          engine: conn.engine.toUpperCase(),
-          query: query.trim()
-        }
-      ],
-      rowCount: 1,
-      durationMs: Date.now() - start
-    };
   }
 
+  /** Throws when the database can't be read, so the screen can say why instead of looking empty. */
   async getSchema(conn: DatabaseConnection): Promise<TableSchema[]> {
-    if (conn.engine === 'sqlite' && conn.filePath) {
-      return this.getSqliteSchema(conn.filePath);
+    if (conn.engine === 'sqlite') {
+      return conn.filePath ? this.getSqliteSchema(conn.filePath) : [];
     }
-
-    if (conn.engine === 'mongodb') {
-      return [
-        {
-          name: 'users',
-          type: 'collection',
-          rowCount: 24,
-          columns: [
-            { name: '_id', type: 'ObjectId', nullable: false, isPrimary: true },
-            { name: 'email', type: 'String', nullable: false, isPrimary: false },
-            { name: 'createdAt', type: 'Date', nullable: false, isPrimary: false }
-          ]
-        },
-        {
-          name: 'sessions',
-          type: 'collection',
-          rowCount: 86,
-          columns: [
-            { name: '_id', type: 'ObjectId', nullable: false, isPrimary: true },
-            { name: 'userId', type: 'ObjectId', nullable: false, isPrimary: false },
-            { name: 'expiresAt', type: 'Date', nullable: false, isPrimary: false }
-          ]
-        }
-      ];
+    try {
+      return await drivers[conn.engine].schema(conn);
+    } catch (err: any) {
+      throw new Error(describeError(err));
     }
+  }
 
-    return [
-      {
-        name: 'users',
-        type: 'table',
-        rowCount: 42,
-        columns: [
-          { name: 'id', type: 'UUID', nullable: false, isPrimary: true },
-          { name: 'email', type: 'VARCHAR(255)', nullable: false, isPrimary: false },
-          { name: 'created_at', type: 'TIMESTAMP', nullable: false, isPrimary: false }
-        ]
-      },
-      {
-        name: 'sessions',
-        type: 'table',
-        rowCount: 128,
-        columns: [
-          { name: 'id', type: 'VARCHAR(128)', nullable: false, isPrimary: true },
-          { name: 'user_id', type: 'UUID', nullable: false, isPrimary: false },
-          { name: 'expires_at', type: 'TIMESTAMP', nullable: false, isPrimary: false }
-        ]
-      }
-    ];
+  async getRedisKeys(conn: DatabaseConnection, pattern: string = '*'): Promise<RedisKeyItem[]> {
+    try {
+      return await drivers.redis.keys(conn, pattern);
+    } catch (err: any) {
+      throw new Error(describeError(err));
+    }
   }
 
   private async executeSqliteQuery(conn: DatabaseConnection, query: string, start: number): Promise<QueryResult> {
@@ -420,16 +364,16 @@ export class DatabaseService {
         db.close();
         return { columns: ['status', 'message'], rows: [{ status: 'SUCCESS', message: 'Executed query successfully' }], rowCount: 1, durationMs: Date.now() - start };
       }
-    } catch {
-      // Fall through to Tier 2
+    } catch (err: any) {
+      // A write that failed must not be tried again by the next tier.
+      if (!isSelect && !/node:sqlite/.test(err.message)) {
+        return { columns: ['error'], rows: [{ error: err.message }], rowCount: 0, durationMs: Date.now() - start, error: err.message };
+      }
     }
 
     // Tier 2: sqlite3 CLI with -json
     try {
-      const flag = isSelect ? '-json' : '';
-      const escapedQuery = trimmed.replace(/"/g, '""');
-      const cmd = `sqlite3 ${flag} "${conn.filePath}" "${escapedQuery}"`;
-      const { stdout } = await execAsync(cmd, { maxBuffer: 10 * 1024 * 1024 });
+      const { stdout } = await run('sqlite3', [...(isSelect ? ['-json'] : []), conn.filePath, trimmed], MAX_OUTPUT);
       if (isSelect) {
         const trimmedOut = stdout.trim();
         let rows: any[] = [];
@@ -447,6 +391,11 @@ export class DatabaseService {
         return { columns: ['status', 'message'], rows: [{ status: 'SUCCESS', message: 'Executed statement successfully' }], rowCount: 1, durationMs: Date.now() - start };
       }
     } catch (err: any) {
+      const missing = err.code === 'ENOENT' || /unknown option/i.test(err.stderr || '');
+      const error = (err.stderr || err.message).trim();
+      if (!missing) {
+        return { columns: ['error'], rows: [{ error }], rowCount: 0, durationMs: Date.now() - start, error };
+      }
       // Tier 3: Python sqlite3 fallback
       try {
         const pyScript = `import sqlite3, json, sys
@@ -463,13 +412,14 @@ else:
     conn.commit()
     print(json.dumps({'cols': ['status', 'message'], 'rows': [{'status': 'SUCCESS', 'message': 'Executed statement successfully'}]}))
 conn.close()`;
-        const escapedPy = pyScript.replace(/"/g, '\\"');
-        const escapedQuery = trimmed.replace(/"/g, '""');
-        const { stdout: pyOut } = await execAsync(`python -c "${escapedPy}" "${conn.filePath}" "${escapedQuery}"`, { maxBuffer: 10 * 1024 * 1024 });
+        const { stdout: pyOut } = await run('python', ['-c', pyScript, conn.filePath, trimmed], MAX_OUTPUT);
         const parsed = JSON.parse(pyOut.trim());
         return { columns: parsed.cols || [], rows: parsed.rows || [], rowCount: (parsed.rows || []).length, durationMs: Date.now() - start };
-      } catch {
-        return { columns: ['error'], rows: [{ error: err.message }], rowCount: 0, durationMs: Date.now() - start, error: err.message };
+      } catch (pyErr: any) {
+        const message = pyErr.code === 'ENOENT'
+          ? 'Install the sqlite3 command line tool or Python to query SQLite files'
+          : (pyErr.stderr || pyErr.message).trim().split('\n').pop();
+        return { columns: ['error'], rows: [{ error: message }], rowCount: 0, durationMs: Date.now() - start, error: message };
       }
     }
   }
@@ -512,23 +462,20 @@ conn.close()`;
 
     // Tier 2: sqlite3 CLI
     try {
-      const cmd = `sqlite3 -json "${filePath}" "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name ASC;"`;
-      const { stdout } = await execAsync(cmd);
+      const { stdout } = await run('sqlite3', ['-json', filePath, "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name ASC;"], MAX_OUTPUT);
       let tables: any = stdout.trim() ? JSON.parse(stdout.trim()) : [];
       if (!Array.isArray(tables)) tables = tables ? [tables] : [];
       const schema: TableSchema[] = [];
 
       for (const tbl of tables) {
         try {
-          const infoCmd = `sqlite3 -json "${filePath}" "PRAGMA table_info('${tbl.name.replace(/'/g, "''")}');"`;
-          const { stdout: infoOut } = await execAsync(infoCmd);
+          const { stdout: infoOut } = await run('sqlite3', ['-json', filePath, `PRAGMA table_info('${tbl.name.replace(/'/g, "''")}');`], MAX_OUTPUT);
           let info: any = infoOut.trim() ? JSON.parse(infoOut.trim()) : [];
           if (!Array.isArray(info)) info = info ? [info] : [];
 
           let rowCount = 0;
           try {
-            const cntCmd = `sqlite3 -json "${filePath}" "SELECT COUNT(*) as count FROM \\"${tbl.name.replace(/"/g, '""')}\\";"`;
-            const { stdout: cntOut } = await execAsync(cntCmd);
+            const { stdout: cntOut } = await run('sqlite3', ['-json', filePath, `SELECT COUNT(*) as count FROM "${tbl.name.replace(/"/g, '""')}";`], MAX_OUTPUT);
             let cntParsed: any = cntOut.trim() ? JSON.parse(cntOut.trim()) : [];
             if (!Array.isArray(cntParsed)) cntParsed = cntParsed ? [cntParsed] : [];
             rowCount = cntParsed[0]?.count ?? 0;
@@ -573,8 +520,7 @@ for tname, ttype in tables:
     result.append({'name': tname, 'type': ttype, 'rowCount': cnt, 'columns': col_list})
 print(json.dumps(result))
 conn.close()`;
-      const escapedPy = pyScript.replace(/"/g, '\\"');
-      const { stdout: pyOut } = await execAsync(`python -c "${escapedPy}" "${filePath}"`);
+      const { stdout: pyOut } = await run('python', ['-c', pyScript, filePath], MAX_OUTPUT);
       return JSON.parse(pyOut.trim()) || [];
     } catch (err: any) {
       logger.warn('[DatabaseService] Failed to introspect SQLite schema for ' + filePath + ': ' + err.message);
@@ -582,213 +528,6 @@ conn.close()`;
     }
   }
 
-  private pingRedis(conn: DatabaseConnection): Promise<{ success: boolean; message: string; pingMs?: number }> {
-    return new Promise((resolve) => {
-      const start = Date.now();
-      let host = conn.host || '127.0.0.1';
-      let port = conn.port || 6379;
-
-      if (conn.connectionString) {
-        try {
-          const parsed = new URL(conn.connectionString);
-          host = parsed.hostname || host;
-          port = parseInt(parsed.port, 10) || port;
-        } catch {}
-      }
-
-      const socket = new net.Socket();
-      socket.setTimeout(2500);
-
-      socket.connect(port, host, () => {
-        socket.write('*1\r\n$4\r\nPING\r\n');
-      });
-
-      socket.on('data', (data) => {
-        const str = data.toString();
-        socket.destroy();
-        if (str.includes('+PONG')) {
-          resolve({ success: true, message: 'Connected to Redis (PONG received)', pingMs: Date.now() - start });
-        } else {
-          resolve({ success: true, message: 'Connected: ' + str.trim(), pingMs: Date.now() - start });
-        }
-      });
-
-      socket.on('timeout', () => {
-        socket.destroy();
-        resolve({ success: false, message: 'Redis connection timed out' });
-      });
-
-      socket.on('error', (err) => {
-        socket.destroy();
-        resolve({ success: false, message: 'Redis connection error: ' + err.message });
-      });
-    });
-  }
-
-  async getRedisKeys(conn: DatabaseConnection, pattern: string = '*'): Promise<RedisKeyItem[]> {
-    return new Promise((resolve) => {
-      let host = conn.host || '127.0.0.1';
-      let port = conn.port || 6379;
-
-      if (conn.connectionString) {
-        try {
-          const parsed = new URL(conn.connectionString);
-          host = parsed.hostname || host;
-          port = parseInt(parsed.port, 10) || port;
-        } catch {}
-      }
-
-      const socket = new net.Socket();
-      socket.setTimeout(3000);
-
-      socket.connect(port, host, () => {
-        const cmd = '*2\r\n$4\r\nKEYS\r\n$' + Buffer.byteLength(pattern) + '\r\n' + pattern + '\r\n';
-        socket.write(cmd);
-      });
-
-      socket.on('data', (data) => {
-        socket.destroy();
-        const str = data.toString();
-        const lines = str.split(/\r?\n/);
-        const keys: RedisKeyItem[] = [];
-
-        for (let i = 1; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (line && !line.startsWith('$') && !line.startsWith('*')) {
-            keys.push({
-              key: line,
-              type: 'string',
-              ttl: -1
-            });
-          }
-        }
-        resolve(keys.slice(0, 100));
-      });
-
-      socket.on('error', () => {
-        socket.destroy();
-        resolve([]);
-      });
-
-      socket.on('timeout', () => {
-        socket.destroy();
-        resolve([]);
-      });
-    });
-  }
-
-  private decodeRespResponse(raw: string): string {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith('+')) {
-      return trimmed.slice(1);
-    }
-    if (trimmed.startsWith('-')) {
-      return trimmed.slice(1);
-    }
-    if (trimmed.startsWith(':')) {
-      return trimmed.slice(1);
-    }
-    if (trimmed.startsWith('$')) {
-      if (trimmed.startsWith('$-1')) return '(nil)';
-      const parts = trimmed.split(/\r?\n/);
-      return parts.length > 1 ? parts.slice(1).join('\n') : trimmed;
-    }
-    if (trimmed.startsWith('*')) {
-      const lines = trimmed.split(/\r?\n/);
-      const items: string[] = [];
-      for (let i = 1; i < lines.length; i++) {
-        const l = lines[i];
-        if (l && !l.startsWith('$')) {
-          items.push(l);
-        }
-      }
-      return items.length > 0 ? items.join(', ') : '[]';
-    }
-    return trimmed;
-  }
-
-  private async executeRedisCommand(conn: DatabaseConnection, query: string, start: number): Promise<QueryResult> {
-    const regex = /[^\s"']+|"([^"]*)"|'([^']*)'/g;
-    const parts: string[] = [];
-    let match: RegExpExecArray | null;
-
-    while ((match = regex.exec(query.trim())) !== null) {
-      parts.push(match[1] !== undefined ? match[1] : match[2] !== undefined ? match[2] : match[0]);
-    }
-
-    if (parts.length === 0 || !parts[0]) {
-      return { columns: ['error'], rows: [{ error: 'Empty Redis command' }], rowCount: 0, durationMs: 0 };
-    }
-
-    return new Promise((resolve) => {
-      let host = conn.host || '127.0.0.1';
-      let port = conn.port || 6379;
-
-      if (conn.connectionString) {
-        try {
-          const parsed = new URL(conn.connectionString);
-          host = parsed.hostname || host;
-          port = parseInt(parsed.port, 10) || port;
-        } catch {}
-      }
-
-      const socket = new net.Socket();
-      socket.setTimeout(3000);
-
-      socket.connect(port, host, () => {
-        let respCmd = '*' + parts.length + '\r\n';
-        for (const p of parts) {
-          respCmd += '$' + Buffer.byteLength(p) + '\r\n' + p + '\r\n';
-        }
-        socket.write(respCmd);
-      });
-
-      socket.on('data', (data) => {
-        socket.destroy();
-        const raw = data.toString();
-        const decoded = this.decodeRespResponse(raw);
-        resolve({
-          columns: ['command', 'response'],
-          rows: [{ command: query, response: decoded }],
-          rowCount: 1,
-          durationMs: Date.now() - start
-        });
-      });
-
-      socket.on('error', (err) => {
-        socket.destroy();
-        resolve({
-          columns: ['error'],
-          rows: [{ error: err.message }],
-          rowCount: 0,
-          durationMs: Date.now() - start,
-          error: err.message
-        });
-      });
-    });
-  }
-
-  private pingTcpPort(host: string, port: number, timeout: number = 3000): Promise<boolean> {
-    return new Promise((resolve) => {
-      const socket = new net.Socket();
-      socket.setTimeout(timeout);
-
-      socket.connect(port, host, () => {
-        socket.destroy();
-        resolve(true);
-      });
-
-      socket.on('error', () => {
-        socket.destroy();
-        resolve(false);
-      });
-
-      socket.on('timeout', () => {
-        socket.destroy();
-        resolve(false);
-      });
-    });
-  }
 }
 
 export const databaseService = new DatabaseService();

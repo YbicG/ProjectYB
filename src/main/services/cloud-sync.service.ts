@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getStore } from '../ipc/store.ipc';
+import { readVault, writeVault } from './vault.service';
 import { logger } from '../utils/logger';
 
 export interface CloudVaultPayload {
@@ -25,6 +26,7 @@ export interface CloudVaultPayload {
 
 export interface EncryptedBundle {
   algorithm: 'aes-256-gcm';
+  salt?: string;      // hex, missing in bundles made before 1.2.0
   iv: string;         // hex
   authTag: string;    // hex
   ciphertext: string; // hex
@@ -33,9 +35,10 @@ export interface EncryptedBundle {
 
 export class CloudSyncService {
   /**
-   * Derive 32-byte key from password using scrypt
+   * Derive 32-byte key from password using scrypt.
+   * The default salt only exists to open bundles made before each one got its own.
    */
-  private deriveKey(password: string, salt: string = 'projectyb-vault-salt'): Buffer {
+  private deriveKey(password: string, salt: crypto.BinaryLike = 'projectyb-vault-salt'): Buffer {
     return crypto.scryptSync(password, salt, 32);
   }
 
@@ -56,7 +59,7 @@ export class CloudSyncService {
         snippets: (store.get('snippets') as any[]) || [],
         workspaceStacks: (store.get('workspaces:stacks') as any[]) || [],
         mockRoutes: (store.get('mock:routes') as any[]) || [],
-        vaultSecrets: (store.get('vault:secrets') as any[]) || [],
+        vaultSecrets: readVault(store) || [],
         benchmarks: (store.get('benchmarks:history') as any[]) || []
       }
     };
@@ -66,7 +69,8 @@ export class CloudSyncService {
    * Encrypt workspace bundle using AES-256-GCM
    */
   encryptBundle(payload: CloudVaultPayload, password: string): EncryptedBundle {
-    const key = this.deriveKey(password);
+    const salt = crypto.randomBytes(16);
+    const key = this.deriveKey(password, salt);
     const iv = crypto.randomBytes(16);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
 
@@ -77,6 +81,7 @@ export class CloudSyncService {
 
     return {
       algorithm: 'aes-256-gcm',
+      salt: salt.toString('hex'),
       iv: iv.toString('hex'),
       authTag,
       ciphertext,
@@ -88,7 +93,7 @@ export class CloudSyncService {
    * Decrypt bundle using AES-256-GCM
    */
   decryptBundle(bundle: EncryptedBundle, password: string): CloudVaultPayload {
-    const key = this.deriveKey(password);
+    const key = this.deriveKey(password, bundle.salt ? Buffer.from(bundle.salt, 'hex') : undefined);
     const iv = Buffer.from(bundle.iv, 'hex');
     const authTag = Buffer.from(bundle.authTag, 'hex');
 
@@ -107,6 +112,12 @@ export class CloudSyncService {
   async restoreWorkspaceData(payload: CloudVaultPayload): Promise<{ success: boolean; itemsRestored: number }> {
     const store = await getStore();
     let count = 0;
+
+    // First, because it's the only step that can fail. Nothing else is touched if it does.
+    if (payload.data.vaultSecrets) {
+      writeVault(store, payload.data.vaultSecrets);
+      count++;
+    }
 
     if (payload.data.scanPaths) {
       store.set('scanPaths', payload.data.scanPaths);
@@ -138,10 +149,6 @@ export class CloudSyncService {
     }
     if (payload.data.mockRoutes) {
       store.set('mock:routes', payload.data.mockRoutes);
-      count++;
-    }
-    if (payload.data.vaultSecrets) {
-      store.set('vault:secrets', payload.data.vaultSecrets);
       count++;
     }
     if (payload.data.benchmarks) {

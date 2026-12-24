@@ -38,7 +38,7 @@ Modern software engineering involves juggling dozens of disparate tools: termina
 - **Zero Configuration Discovery**: Recursively detects projects across your filesystem (Node.js, Python, Go, Rust, Monorepos) with instant script and environment extraction.
 - **Hardware-Accelerated Terminal Dock**: Omnipresent sliding PTY terminal dock (`Ctrl+` `) with WebGL acceleration that persists state across page transitions.
 - **Zero Trust Cloudflare Tunnels & Local HTTPS**: 1-click public URL generation and local `.test` domain reverse proxying with trusted green padlocks via Windows Root CA.
-- **Multi-Engine Database Studio**: Direct SQL querying and schema exploration for SQLite, PostgreSQL, MySQL, Redis, and MongoDB with automatic `.env` discovery and zero-dependency fallbacks.
+- **Multi-Engine Database Studio**: Live queries and schema browsing for SQLite, PostgreSQL, MySQL/MariaDB and MongoDB, plus Redis commands and keys, with connections found in your `.env` files.
 - **Global Secrets Vault & Environment Sync**: Securely manage shared API keys, detect missing variables against `.env.example`, and sync credentials in 1 click.
 - **Mobile Companion PWA**: Control background services, monitor hardware telemetry, run shell commands, and push Git commits directly from your smartphone over local WiFi or Cloudflare tunnels.
 
@@ -92,7 +92,7 @@ mindmap
 ### 2. Developer Studio
 * **Git Studio & Branch DAG**: High-performance windowed working tree capable of handling 10,000+ file changes with zero lag, interactive branch tree visualization, 3-way merge conflict editor, and GitHub PR/issue tracking.
 * **AI Commit Copilot**: Integrated support for local Ollama, Anthropic Claude, OpenAI, Google Gemini, and custom endpoints to generate conventional commit messages and diagnose runtime errors.
-* **Database Studio**: Interactive SQL console with syntax helpers, schema inspector, table data grid with CSV/JSON export, and a dedicated Redis RESP key-value browser with live TTL tracking.
+* **Database Studio**: SQL console with syntax helpers, `db.users.find({...})` style queries for MongoDB, schema inspector, table data grid with CSV/JSON export, and a Redis key browser that shows each key's type and TTL. Querying SQLite files needs the `sqlite3` command line tool or Python installed.
 * **API Studio & OpenAPI Explorer**: Native REST client supporting custom headers, query params, response benchmarking, and automatic loading of OpenAPI/Swagger 2.0/3.0 specifications.
 * **In-App Quick Code Peek**: Instant file inspector with line-number gutters, live dirty state indicators, clipboard copy, and `Ctrl+S` hotkey file saving directly to disk.
 
@@ -103,7 +103,7 @@ mindmap
 * **Mock REST Server & Webhook Catcher**: Local HTTP server for creating mock endpoints, response payloads, latency simulations, and real-time webhook payload inspection.
 
 ### 4. Secrets, Environments & Disk Optimizer
-* **Global Secrets Vault (AES-256)**: Secure local credential vault for storing shared API keys across AI providers, databases, and third-party services with 1-click sync to `.env`.
+* **Global Secrets Vault (AES-256)**: Local vault for shared API keys, sealed with AES-256-GCM using a random key that your operating system keeps locked, with 1-click sync to `.env`. Keys you sync are written to the `.env` file as plain text, as `.env` files need.
 * **Environment Profiler & Compare**: Side-by-side diff tool for cross-environment comparisons, script benchmarking, and auto-generation of `.env.example` files.
 * **Deep Freeze Project Archiver**: Scans dormant repositories (>14/30/60/90 days) and purges heavy build artifacts (`node_modules`, `dist`, `.turbo`) with 1-click restore (thaw).
 * **Turbo Disk Space Analyzer**: Parallel directory scanner that breaks down disk usage by dependencies, build caches, and untracked artifacts.
@@ -165,7 +165,7 @@ ProjectYB is built on a multi-process architecture with strict process isolation
 | **State Management** | Zustand 5.0 | 35 decoupled domain stores with persistent hydration |
 | **Styling & Design System** | Tailwind CSS v4 + Radix UI + Framer Motion | High-density OLED dark interface with dynamic accent tokens |
 | **Terminal Subsystem** | `node-pty` 1.0 + `@xterm/xterm` 5.5 + WebGL Addon | Hardware-accelerated terminal emulation and PTY multiplexing |
-| **Database Engine** | Native `node:sqlite` + `sqlite3` CLI + Net sockets | Multi-tier resilient SQL querying and Redis RESP protocol |
+| **Database Engine** | `pg`, `mysql2`, `mongodb`, `ioredis`, and `sqlite3` CLI or Python for SQLite | Real queries, schemas and connection tests |
 | **Network & SSL** | Node.js `https` / `tls` SNI + Windows CryptoAPI | Local HTTPS proxy and automated trusted certificate management |
 | **Source Control** | `simple-git` 3.27 + `@octokit/rest` 21.1 | Native Git CLI execution and GitHub REST API v3 integration |
 | **System Telemetry** | `systeminformation` 5.23 + Node OS/ChildProcess | Real-time CPU, RAM, disk, process tree, and socket inspection |

@@ -11,6 +11,7 @@ interface DatabaseState {
   selectedConnectionId: string | null;
   activeConnection: DatabaseConnection | null;
   activeSchema: TableSchema[];
+  schemaError: string | null;
   selectedTable: TableSchema | null;
   queryText: string;
   queryResult: QueryResult | null;
@@ -60,6 +61,7 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
   selectedConnectionId: null,
   activeConnection: null,
   activeSchema: [],
+  schemaError: null,
   selectedTable: null,
   queryText: 'SELECT * FROM sqlite_master LIMIT 25;',
   queryResult: null,
@@ -129,7 +131,9 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
       conn.engine === 'redis'
         ? 'KEYS *'
         : conn.engine === 'sqlite'
-        ? 'SELECT name, type FROM sqlite_master WHERE type="table";'
+        ? 'SELECT name, type FROM sqlite_master WHERE type=\'table\';'
+        : conn.engine === 'mongodb'
+        ? 'show collections'
         : 'SELECT NOW();';
 
     set({
@@ -156,11 +160,15 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     set({ selectedTable: table });
 
     if (conn?.engine === 'sqlite' || conn?.engine === 'postgres' || conn?.engine === 'mysql') {
-      const query = 'SELECT * FROM "' + table.name + '" LIMIT 50;';
+      // MySQL quotes names with backticks. In double quotes the name is just text.
+      const q = conn.engine === 'mysql' ? '`' : '"';
+      const quote = (name: string) => q + name.replaceAll(q, q + q) + q;
+      const target = (table.schema && table.schema !== 'public' ? quote(table.schema) + '.' : '') + quote(table.name);
+      const query = 'SELECT * FROM ' + target + ' LIMIT 50;';
       set({ queryText: query });
       get().executeQuery(query);
     } else if (conn?.engine === 'mongodb') {
-      const query = 'db.' + table.name + '.find().limit(50)';
+      const query = 'db.getCollection(' + JSON.stringify(table.name) + ').find({}).limit(50)';
       set({ queryText: query });
       get().executeQuery(query);
     }
@@ -286,12 +294,15 @@ export const useDatabaseStore = create<DatabaseState>((set, get) => ({
     const target = conn || get().activeConnection;
     if (!target || !window.api?.database) return;
 
-    set({ isSchemaLoading: true });
+    set({ isSchemaLoading: true, schemaError: null, activeSchema: [] });
     try {
       const schema = await window.api.database.getSchema(target);
+      if (get().activeConnection?.id !== target.id) return;
       set({ activeSchema: schema || [], isSchemaLoading: false });
-    } catch {
-      set({ activeSchema: [], isSchemaLoading: false });
+    } catch (err: any) {
+      if (get().activeConnection?.id !== target.id) return;
+      const schemaError = String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+      set({ activeSchema: [], isSchemaLoading: false, schemaError });
     }
   },
 

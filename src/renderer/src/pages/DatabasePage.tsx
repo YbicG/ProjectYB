@@ -49,6 +49,7 @@ export const DatabasePage: React.FC = () => {
     selectedConnectionId,
     activeConnection,
     activeSchema,
+    schemaError,
     selectedTable,
     queryText,
     queryResult,
@@ -455,7 +456,11 @@ export const DatabasePage: React.FC = () => {
               </div>
             ) : filteredTables.length === 0 ? (
               <div className="p-6 text-center text-xs text-zinc-500 italic">
-                {activeSchema.length === 0 ? 'No tables found in database' : 'No matching tables found'}
+                {schemaError
+                  ? 'Couldn’t read this database: ' + schemaError
+                  : activeSchema.length === 0
+                  ? 'No tables found in database'
+                  : 'No matching tables found'}
               </div>
             ) : (
               filteredTables.map((tbl) => {
@@ -488,12 +493,14 @@ export const DatabasePage: React.FC = () => {
                           )}
                         </button>
                         <Table className="w-3 h-3 text-cyan-400/80 shrink-0" />
-                        <span className="font-semibold text-zinc-200 truncate">{tbl.name}</span>
+                        <span className="font-semibold text-zinc-200 truncate">
+                          {tbl.schema && tbl.schema !== 'public' ? tbl.schema + '.' : ''}{tbl.name}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-1 shrink-0">
                         {tbl.rowCount !== undefined && (
-                          <span className="text-[9px] text-zinc-500">{tbl.rowCount} rows</span>
+                          <span className="text-[9px] text-zinc-500">{tbl.rowCountIsEstimate ? '~' : ''}{tbl.rowCount} rows</span>
                         )}
                         <Button
                           variant="ghost"

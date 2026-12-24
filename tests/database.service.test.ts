@@ -216,36 +216,6 @@ EMPTY_VAL=""
       expect(res.rowCount).toBe(0);
     });
 
-    it('returns simulated execution for Postgres, MySQL, and Redis fallback', async () => {
-      const pgConn: DatabaseConnection = {
-        id: 'pg-1',
-        name: 'PG',
-        engine: 'postgres',
-        host: 'localhost',
-        port: 5432,
-        source: 'manual',
-        createdAt: Date.now()
-      };
-
-      const result = await dbService.executeQuery(pgConn, 'SELECT * FROM accounts');
-      expect(result.rows[0].status).toBe('Simulated Execution');
-      expect(result.rows[0].engine).toBe('POSTGRES');
-
-      const schema = await dbService.getSchema(pgConn);
-      expect(schema.length).toBeGreaterThan(0);
-      expect(schema[0].name).toBe('users');
-
-      const mongoConn: DatabaseConnection = {
-        id: 'mongo-1',
-        name: 'Mongo',
-        engine: 'mongodb',
-        source: 'manual',
-        createdAt: Date.now()
-      };
-      const mongoSchema = await dbService.getSchema(mongoConn);
-      expect(mongoSchema.some((s) => s.type === 'collection')).toBe(true);
-    });
-
     it('handles mainWindow assignment', () => {
       const mockWin = {} as any;
       expect(() => dbService.setMainWindow(mockWin)).not.toThrow();

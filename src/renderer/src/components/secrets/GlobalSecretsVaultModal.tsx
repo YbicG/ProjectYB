@@ -47,6 +47,7 @@ export const GlobalSecretsVaultModal: React.FC<GlobalSecretsVaultModalProps> = (
     setFilterEnvironment,
     setSearchQuery,
     loadSecrets,
+    loadError,
     addSecret,
     updateSecret,
     deleteSecret,
@@ -544,7 +545,7 @@ export const GlobalSecretsVaultModal: React.FC<GlobalSecretsVaultModalProps> = (
         <div className="max-h-72 overflow-y-auto space-y-2 font-mono text-xs pr-1">
           {filteredSecrets.length === 0 ? (
             <div className="p-8 text-center text-zinc-500 text-xs italic bg-zinc-900/20 rounded-lg border border-zinc-800">
-              No secrets found in vault matching criteria.
+              {loadError ? 'Couldn’t open the vault: ' + loadError : 'No secrets found in vault matching criteria.'}
             </div>
           ) : (
             filteredSecrets.map((sec) => {

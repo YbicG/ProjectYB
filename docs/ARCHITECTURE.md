@@ -144,8 +144,9 @@ ProjectYB strictly implements the **Principle of Least Privilege** and Electron 
 
 ### Security Guardrails:
 1. **Window Open Interception**: All external links clicked in the renderer are intercepted via `mainWindow.webContents.setWindowOpenHandler` and forwarded to the user's default OS browser using `shell.openExternal(url)`. Direct web navigation inside Electron windows is prohibited (`{ action: 'deny' }`).
-2. **Credential Masking**: Connection strings (`postgres://user:pass@host/db`) and authorization headers are masked in the Main process before being serialized across IPC to prevent renderer memory leakage.
-3. **Encrypted Vault Storage**: Cloud sync bundles and secret vaults utilize **AES-256-GCM** encryption with PBKDF2 key derivation (100,000 iterations) and random initialization vectors (IV).
+2. **Credential Masking**: Passwords in connection strings (`postgres://user:pass@host/db`) are masked wherever the UI shows them. The renderer still holds the full string, because it sends it back with each query, and connections added by hand are saved unencrypted in the app's settings file.
+3. **Encrypted Vault Storage**: `vault.service.ts` seals the secrets vault with **AES-256-GCM** and a random 32-byte key. That key is locked with Electron `safeStorage` (DPAPI, Keychain or the Linux keyring). Vaults saved as plain text by v1.1.0 and earlier are sealed the first time they're read.
+4. **Encrypted Sync Bundles**: Bundles use **AES-256-GCM** with a key derived from your password by scrypt, with a random salt and IV each time. Older bundles used a fixed salt and can still be opened.
 
 ---
 
@@ -339,7 +340,7 @@ stateDiagram-v2
 
 ## 8. Multi-Tier Resilient SQLite & Database Engine
 
-To prevent Electron runtime incompatibilities (such as `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite`), `database.service.ts` employs a **3-tier fallback execution engine**:
+Server databases go through one driver per engine in `db-drivers.ts`. SQLite files are handled separately. To prevent Electron runtime incompatibilities (such as `ERR_UNKNOWN_BUILTIN_MODULE: node:sqlite`), `database.service.ts` employs a **3-tier fallback execution engine**:
 
 ```mermaid
 flowchart TD
@@ -347,16 +348,16 @@ flowchart TD
     TIER1 -- "Success" --> RES1["Return Structured Query Result"]
     TIER1 -- "Module Missing or Error" --> TIER2{"Tier 2: Transparent CLI<br/>sqlite3 -json \"path\" \"query\""}
     TIER2 -- "CLI Available" --> RES2["Parse JSON Stdout & Return Result"]
-    TIER2 -- "CLI Missing" --> TIER3["Tier 3: Binary Header Verification & Regex Introspection"]
-    TIER3 --> RES3["Return Verified Schema & Table List"]
+    TIER2 -- "CLI Missing" --> TIER3["Tier 3: Python sqlite3 module"]
+    TIER3 --> RES3["Return Rows, or a Clear Error"]
 ```
 
 ### Supported Database Engines:
-1. **SQLite**: Native 3-tier executor for `.sqlite`, `.sqlite3`, `.db` files with sub-millisecond execution and column type mapping.
-2. **PostgreSQL**: TCP socket probing and structured SQL query execution.
-3. **MySQL**: Socket ping and connection testing.
-4. **Redis**: Direct RESP protocol socket tokenizer supporting `GET`, `SET`, `HGETALL`, `KEYS`, `INFO`, and key scanning with TTL timers.
-5. **MongoDB**: Connection string verification and port probing.
+1. **SQLite**: 3-tier executor for `.sqlite`, `.sqlite3` and `.db` files.
+2. **PostgreSQL**: Queries, schemas and connection tests through `pg`.
+3. **MySQL**: Queries, schemas and connection tests through `mysql2`. Also covers MariaDB.
+4. **Redis**: Any command through `ioredis`, and key browsing with `SCAN`, `TYPE` and `TTL`.
+5. **MongoDB**: Shell-style queries through `mongodb`, read by the parser in `mongo-query.ts`. Fields are inferred from the first 50 documents.
 
 ---
 

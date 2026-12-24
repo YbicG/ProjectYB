@@ -45,6 +45,13 @@ vi.mock('electron', () => {
       getVersion: vi.fn(() => '1.0.0'),
       getName: vi.fn(() => 'ProjectYB')
     },
+    // Not real encryption. It only lets tests tell a wrapped key from a plain one.
+    safeStorage: {
+      isEncryptionAvailable: vi.fn(() => true),
+      getSelectedStorageBackend: vi.fn(() => 'gnome_libsecret'),
+      encryptString: vi.fn((s: string) => Buffer.from('locked:' + [...s].reverse().join(''))),
+      decryptString: vi.fn((b: Buffer) => [...b.toString().slice('locked:'.length)].reverse().join(''))
+    },
     ipcMain: {
       handle: vi.fn(),
       on: vi.fn(),

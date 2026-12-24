@@ -169,7 +169,7 @@ export interface TerminalInfo {
 
 ## 5. Database Studio Module (`database:*`)
 
-Provides database auto-discovery, native 3-tier SQLite query execution, and Redis RESP key inspection.
+Provides database auto-discovery, queries, schemas and connection tests for all five engines. `getSchema` and `getRedisKeys` reject with the server's error when the database can't be read.
 
 | Channel | Method | Arguments | Returns |
 | :--- | :--- | :--- | :--- |
@@ -206,8 +206,10 @@ export interface QueryResult {
 export interface TableSchema {
   name: string;
   type: 'table' | 'view' | 'collection';
+  schema?: string;
   columns: Array<{ name: string; type: string; nullable: boolean; isPrimary: boolean }>;
   rowCount?: number;
+  rowCountIsEstimate?: boolean;
 }
 ```
 
@@ -269,7 +271,7 @@ export interface TableSchema {
 
 ## 8. Secrets & Cloud Sync Modules (`sync:*`)
 
-Handles AES-256-GCM encrypted data vaults and GitHub Gist synchronization.
+Handles AES-256-GCM encrypted data vaults and GitHub Gist synchronization. The secrets vault itself is read and saved through `store:get` and `store:set` with the key `vault:secrets`. The main process encrypts it on the way in and out.
 
 | Channel | Method | Arguments | Returns |
 | :--- | :--- | :--- | :--- |

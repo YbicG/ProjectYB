@@ -37,8 +37,10 @@ export interface TableColumn {
 export interface TableSchema {
   name: string;
   type: 'table' | 'view' | 'collection';
+  schema?: string;
   columns: TableColumn[];
   rowCount?: number;
+  rowCountIsEstimate?: boolean;
 }
 
 export interface RedisKeyItem {
